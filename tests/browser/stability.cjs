@@ -42,12 +42,39 @@ async function pixelDiff(page,a,b){
   },[a.toString('base64'),b.toString('base64')]);
 }
 
+// V76: the network fills its pane, nothing is cut off, and all four futures show without scrolling.
+async function framing(browser){
+  for(const [w,h] of [[1440,900],[930,738],[820,700],[390,844],[360,640]]){
+    const p=await (await browser.newContext({viewport:{width:w,height:h}})).newPage();await p.goto(BASE);await settle(p);
+    await p.evaluate(()=>__scenarioExplorer.setEmbedMode());await settle(p);
+    const r=await p.evaluate(()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),pane=q('.network-pane'),space=q('.workspace'),tabs=document.querySelector('.scenario-tabs');
+      const parts=[...document.querySelectorAll('#radial-network .outer-label')].map(e=>e.getBoundingClientRect());
+      const box={l:Math.min(...parts.map(b=>b.left)),r:Math.max(...parts.map(b=>b.right)),t:Math.min(...parts.map(b=>b.top)),b:Math.max(...parts.map(b=>b.bottom))};
+      return {fill:Math.max((box.r-box.l)/pane.width,(box.b-box.t)/pane.height),below:space.bottom-pane.bottom,inside:box.l>=pane.left&&box.r<=pane.right&&box.t>=pane.top&&box.b<=pane.bottom,tabs:tabs.scrollWidth<=tabs.clientWidth+1};});
+    check(`v76: the network fills its pane, ${w}x${h}`,r.fill>.9&&r.below<=20,JSON.stringify(r));
+    check(`v76: no label is cut off, ${w}x${h}`,r.inside);
+    check(`v76: all four futures are visible, ${w}x${h}`,r.tabs);
+    await p.evaluate(()=>{__scenarioExplorer.selectSignal('s01');if(!__scenarioExplorer.getState().panelOpen)document.getElementById('panel-toggle').click();});await settle(p);
+    const covered=await p.evaluate(()=>{const buttons=['#panel-toggle','#clear-selection'].map(s=>document.querySelector(s).getBoundingClientRect());
+      return [...document.querySelectorAll('#radial-network text')].filter(t=>{const b=t.getBoundingClientRect();return buttons.some(k=>k.width&&b.left<k.right&&b.right>k.left&&b.top<k.bottom&&b.bottom>k.top);}).map(t=>t.textContent);});
+    check(`v76: buttons cover no labels with the details open, ${w}x${h}`,covered.length===0,covered.join(', '));
+    await p.context().close();
+  }
+}
+
 async function parity(browser){
   for(const [label,opts] of [['desktop 1440x900',{viewport:{width:1440,height:900}}],['laptop 1024x768',{viewport:{width:1024,height:768}}],
     ['phone 390x844',{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]]){
     const ctx=await browser.newContext({...opts,deviceScaleFactor:1});
     const ref=await ctx.newPage(),cur=await ctx.newPage();
-    await ref.goto(REF);await cur.goto(BASE);await settle(ref);await settle(cur);
+    // V76 crops the drawing and resizes its pane on purpose. The reference is served with the same framing, so the network itself must still match.
+    await cur.goto(BASE);
+    const framed=await cur.evaluate(()=>({css:document.querySelector('style').textContent.split('/* V76:')[1],box:document.getElementById('radial-network').getAttribute('viewBox')}));
+    if(!framed.css)throw Error('Missing V76 framing styles');
+    await ref.route(REF,async route=>{const res=await route.fetch(),html=await res.text();
+      const css='/* V76:'+framed.css+'@media(max-width:450px){.compact-filter span[aria-hidden]{display:none}}';
+      await route.fulfill({response:res,body:html.replace('id="radial-network" viewBox="0 0 1000 800"',`id="radial-network" viewBox="${framed.box}"`).replace('</style>',()=>css+'</style>')});});
+    await ref.goto(REF);await settle(ref);await settle(cur);
     // V73 changes link colours (primary-domain rule) and adds a linked-signal list to the domain panel on purpose.
     // Parity therefore paints every link in the same neutral style and hides that list in both pages: everything else must still match pixel for pixel.
     const mask='.network-edge{stroke:#a9b2ba!important;stroke-width:.9px!important;stroke-opacity:.4!important;transition:none!important}.linked-signals,.backcast{display:none!important}';
@@ -402,7 +429,7 @@ async function resetAndRecovery(browser){
 (async()=>{
   const browser=await chromium.launch();
   const only=process.env.ONLY;
-  for(const section of [parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
+  for(const section of [framing,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
     try{await section(browser);}catch(e){check(section.name+' crashed',false,e.message.split('\n')[0]);}
   }
   await browser.close();
