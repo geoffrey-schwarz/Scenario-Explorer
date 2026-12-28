@@ -269,6 +269,7 @@ button:disabled{opacity:.35;cursor:not-allowed}
 #radial-network.is-compact .outer-label{font-size:21px;letter-spacing:-.3px;stroke-width:3px;dominant-baseline:central}
 #radial-network.is-compact .theme-label,#radial-network.is-compact .topic-inner-label{font-size:20px;letter-spacing:-.3px;stroke-width:4px}
 #radial-network.is-compact .wheel-label{font-size:15px}
+#radial-network.is-compact .center-label{font-size:22px}
 </style>
 </head>
 <body>
@@ -859,7 +860,7 @@ window.SCENARIO_EXPLORER_DATA = {
     });
     svg.appendChild(create('circle',{cx,cy,r:107,fill:'#101922',stroke:'#128bff','stroke-width':1.8}));
     const label=create('text',{class:'center-label',x:cx,y:cy-13});
-    wrapName(root.name,15).slice(0,3).forEach((line,i)=>label.appendChild(create('tspan',{x:cx,dy:i===0?0:19},line)));
+    wrapName(root.name,15).slice(0,3).forEach((line,i)=>label.appendChild(create('tspan',{x:cx,dy:i===0?0:compact?23:19},line)));
     svg.appendChild(label);
     svg.appendChild(create('text',{class:'wheel-label wheel-centre',x:cx,y:cy+56,'aria-hidden':'true'},'THE CHANGE'));
     const makeNode=(item,p,innerNode,i,n)=>{
