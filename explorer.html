@@ -264,6 +264,12 @@ button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:760px){.workspace{min-height:0}.network-pane{height:min(calc(100vw + 20px),640px)}.svg-stage{top:24px}}
 @media(min-width:761px){.workspace:not(.is-panel-hidden) .network-actions{top:10px;transform:none}.workspace:not(.is-panel-hidden) .network-actions .text-button{top:8px}}
 @media(max-width:450px){.filter-caret{display:none}}
+
+/* V77: larger names on phones. The class is set by script, together with more room around the ring. */
+#radial-network.is-compact .outer-label{font-size:21px;letter-spacing:-.3px;stroke-width:3px;dominant-baseline:central}
+#radial-network.is-compact .theme-label,#radial-network.is-compact .topic-inner-label{font-size:20px;letter-spacing:-.3px;stroke-width:4px}
+#radial-network.is-compact .wheel-label{font-size:15px}
+#radial-network.is-compact .center-label{font-size:22px}
 </style>
 </head>
 <body>
@@ -484,7 +490,17 @@ window.SCENARIO_EXPLORER_DATA = {
   const polar = (a,r) => ({x:cx+Math.cos(rad(a))*r,y:cy+Math.sin(rad(a))*r});
   const posSignal = s => polar(-113 + s.index*360/signals.length,radius);
   // Crop to the portfolio network and its labels. Imported data can have longer labels, so it keeps the full canvas.
-  if(!window.ScenarioWorkbookModel?.active)$('radial-network').setAttribute('viewBox','125 23 750 750');
+  // V77: on phones the portfolio network draws larger names, with a little more room around the ring to hold them.
+  const phoneWidth=window.matchMedia('(max-width:600px)');
+  let compact=false;
+  function setCompact(on){
+    compact=on;
+    $('radial-network').classList.toggle('is-compact',on);
+    if(!window.ScenarioWorkbookModel?.active)$('radial-network').setAttribute('viewBox',on?'88 -11 840 840':'125 23 750 750');
+  }
+  const fitNames=()=>setCompact(phoneWidth.matches&&!window.ScenarioWorkbookModel?.active);
+  fitNames();
+  phoneWidth.addEventListener('change',()=>{fitNames();drawGraph(true);});
   const posTheme = t => polar(t.angle,innerRadius);
   const point = (a,b) => `${a.toFixed(2)},${b.toFixed(2)}`;
   const create = (name,attrs={},value) => {
@@ -562,17 +578,30 @@ window.SCENARIO_EXPLORER_DATA = {
     });
     return rows.slice(0,3);
   }
+  // One or two lines, split where the longer line is shortest.
+  function balanceName(name){
+    const words=name.split(' ');
+    if(name.length<=10||words.length===1)return [name];
+    const splits=words.slice(1).map((_,i)=>[words.slice(0,i+1).join(' '),words.slice(i+1).join(' ')]);
+    return splits.reduce((a,b)=>Math.max(...b.map(l=>l.length))<Math.max(...a.map(l=>l.length))?b:a);
+  }
+  // Larger inner names sit above or below their node, where there is room between the photo and the ring.
+  function compactInnerOffset(angle){
+    const c=Math.cos(rad(angle)),above=Math.sin(rad(angle))<-.3;
+    return [Math.abs(c)<.3?0:c*COMPACT_SHIFT,above?-46:38];
+  }
+  const COMPACT_SHIFT=26,COMPACT_LINE=19;
   const themeLines={trust:['Trust and','governance'],technical:['Technical','validation'],supplier:['Supplier','ecosystems'],workflow:['Workflow','orchestration'],risk:['Risk and','resilience'],ai:['AI-assisted','evaluation'],procurement:['Procurement','operations'],service:['Service and','lifecycle support']};
   const themeOffsets={trust:[0,-43,'middle'],technical:[29,-13,'start'],supplier:[31,-8,'start'],workflow:[26,16,'start'],risk:[0,35,'middle'],ai:[-28,15,'end'],procurement:[-31,-8,'end'],service:[-28,-12,'end']};
   function labelForSignal(g,s){
     const theta=-113+s.index*360/signals.length;
-    const label=polar(theta,radius+23);
+    const label=polar(theta,radius+(compact?19:23));
     const onLeft=((theta+360)%360)>90 && ((theta+360)%360)<270;
     const rot=onLeft?theta+180:theta;
     const tx=create('text',{class:'outer-label',transform:`translate(${point(label.x-posSignal(s).x,label.y-posSignal(s).y)}) rotate(${rot.toFixed(2)})`,
       'text-anchor':onLeft?'end':'start','dominant-baseline':'central'});
-    const parts=wrapName(s.name,16);
-    const lineHeight=11.3;
+    const parts=compact?balanceName(s.name):wrapName(s.name,16);
+    const lineHeight=compact?COMPACT_LINE:11.3;
     const startY=parts.length===1?0:-(parts.length-1)*lineHeight/2;
     parts.forEach((word,i)=>tx.appendChild(create('tspan',{x:0,y:startY+i*lineHeight},word)));
     g.appendChild(tx);
@@ -586,10 +615,10 @@ window.SCENARIO_EXPLORER_DATA = {
   function labelForTheme(g,t){
     // Hand-tuned label positions belong to the portfolio only; imported IDs may reuse those names (or 'constructor').
     const tuned=!window.ScenarioWorkbookModel?.active&&Object.hasOwn(themeOffsets,t.id);
-    const [dx,dy,anchor]=tuned?themeOffsets[t.id]:themeOffsetFromAngle(t.angle);
+    const [dx,dy,anchor]=compact?[...compactInnerOffset(t.angle),'middle']:tuned?themeOffsets[t.id]:themeOffsetFromAngle(t.angle);
     const lines=tuned&&Object.hasOwn(themeLines,t.id)?themeLines[t.id]:wrapName(t.name,12);
     const tx=create('text',{class:'theme-label',x:dx,y:dy,'text-anchor':anchor});
-    lines.forEach((word,i)=> tx.appendChild(create('tspan',{x:dx,dy:i===0?0:17},word)));
+    lines.forEach((word,i)=> tx.appendChild(create('tspan',{x:dx,dy:i===0?0:compact?COMPACT_LINE:17},word)));
     g.appendChild(tx);
   }
   function activateNode(kind,item){
@@ -816,7 +845,7 @@ window.SCENARIO_EXPLORER_DATA = {
     // can sit on the outer ring with knock-on links: the labels say closest / wider rather than 1st / 2nd order.
     const wheel=create('g',{class:'futures-wheel','aria-hidden':'true'}),wdefs=create('defs');
     wheel.append(create('circle',{class:'wheel-band wheel-band-1',cx,cy,r:innerRadius}),create('circle',{class:'wheel-band wheel-band-2',cx,cy,r:radius}));
-    [['fw-arc-1',186],['fw-arc-2',236]].forEach(([id,r])=>wdefs.appendChild(create('path',{id,d:`M ${cx-r} ${cy} A ${r} ${r} 0 0 1 ${cx+r} ${cy}`})));
+    [['fw-arc-1',compact?213:186],['fw-arc-2',compact?238:236]].forEach(([id,r])=>wdefs.appendChild(create('path',{id,d:`M ${cx-r} ${cy} A ${r} ${r} 0 0 1 ${cx+r} ${cy}`})));
     wheel.appendChild(wdefs);
     [['fw-arc-1','① CLOSEST EFFECTS'],['fw-arc-2','② WIDER EFFECTS']].forEach(([id,label])=>{
       const t=create('text',{class:'wheel-label'}),tp=create('textPath',{href:'#'+id,startOffset:'50%','text-anchor':'middle'},label);t.appendChild(tp);wheel.appendChild(t);});
@@ -831,7 +860,7 @@ window.SCENARIO_EXPLORER_DATA = {
     });
     svg.appendChild(create('circle',{cx,cy,r:107,fill:'#101922',stroke:'#128bff','stroke-width':1.8}));
     const label=create('text',{class:'center-label',x:cx,y:cy-13});
-    wrapName(root.name,15).slice(0,3).forEach((line,i)=>label.appendChild(create('tspan',{x:cx,dy:i===0?0:19},line)));
+    wrapName(root.name,15).slice(0,3).forEach((line,i)=>label.appendChild(create('tspan',{x:cx,dy:i===0?0:compact?23:19},line)));
     svg.appendChild(label);
     svg.appendChild(create('text',{class:'wheel-label wheel-centre',x:cx,y:cy+56,'aria-hidden':'true'},'THE CHANGE'));
     const makeNode=(item,p,innerNode,i,n)=>{
@@ -840,9 +869,17 @@ window.SCENARIO_EXPLORER_DATA = {
       const g=create('g',{class:'node-click '+(innerNode?'is-theme':'is-signal')+(active?' is-strong':' is-dim')+(innerNode&&active?' is-selected':''),transform:'translate('+point(p.x,p.y)+')','data-node-id':item.id,'data-angle':ringAngle(p),role:'button',tabindex:'0','aria-label':(innerNode?'Focus connected signal ':'Explore topic ')+item.name});
       g.appendChild(create('circle',{class:'node-circle',r:innerNode?16:signalRadius(item,10)}));
       if(!innerNode&&item.uncertainty>=4)g.classList.add('is-uncertain');
-      const x=innerNode?(Math.cos(rad(angle))>=0?23:-23):left?-21:21;
+      const x=innerNode?(Math.cos(rad(angle))>=0?23:-23):(left?-1:1)*(compact?17:21);
       const tx=create('text',{class:innerNode?'topic-inner-label':'outer-label','text-anchor':innerNode?(x>0?'start':'end'):(left?'end':'start'),x:innerNode?x:0,transform:innerNode?'':'rotate('+(left?angle+180:angle).toFixed(2)+') translate('+x+',0)'});
-      wrapName(item.name,innerNode?13:16).slice(0,2).forEach((line,j)=>tx.appendChild(create('tspan',{x:innerNode?x:0,dy:j?13:0},line)));g.appendChild(tx);
+      if(compact){
+        let lines=balanceName(item.name);
+        // This ring has fewer names than the opening view, so the longest ones can use three lines instead of running off the side.
+        if(!innerNode&&lines.some(line=>line.length>13)&&item.name.split(' ').length===3)lines=item.name.split(' ');
+        const [dx,dy]=innerNode?compactInnerOffset(angle):[0,-(lines.length-1)*COMPACT_LINE/2];
+        if(innerNode){tx.setAttribute('text-anchor','middle');tx.setAttribute('y',dy);}
+        lines.forEach((line,j)=>tx.appendChild(create('tspan',innerNode?{x:dx,dy:j?COMPACT_LINE:0}:{x:0,y:dy+j*COMPACT_LINE},line)));
+      }else wrapName(item.name,innerNode?13:16).slice(0,2).forEach((line,j)=>tx.appendChild(create('tspan',{x:innerNode?x:0,dy:j?13:0},line)));
+      g.appendChild(tx);
       const go=()=>innerNode?selectInner(item.id):openTopic(item.id);
       g.addEventListener('click',go);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
       return g;
@@ -1198,7 +1235,11 @@ window.SCENARIO_EXPLORER_DATA = {
   }
   async function exportPng(){
     const W=1000,H=800,scale=2,top=64,bottom=40;
+    // The image always uses the full-size layout, also when it is saved on a phone.
+    const onPhone=compact;
+    if(onPhone){setCompact(false);drawGraph(true);}
     const clone=el.svg.cloneNode(true);
+    if(onPhone){setCompact(true);drawGraph(true);}
     clone.removeAttribute('style');clone.setAttribute('xmlns',NS);clone.setAttribute('width',W);clone.setAttribute('height',H);clone.setAttribute('viewBox',`0 0 ${W} ${H}`);
     clone.querySelectorAll('[style]').forEach(n=>n.style.removeProperty('opacity'));
     const style=document.createElementNS(NS,'style');style.textContent=exportStyles();clone.insertBefore(style,clone.firstChild);

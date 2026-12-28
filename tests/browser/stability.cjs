@@ -62,11 +62,56 @@ async function framing(browser){
   }
 }
 
+// V77: on phones every name is drawn at a readable size, without overlaps or cut-offs, in the opening view and in every signal's network.
+async function phoneNames(browser){
+  for(const [w,h,min] of [[430,932,9],[390,844,8.5],[358,844,7.9]]){
+    const p=await (await browser.newContext({viewport:{width:w,height:h},isMobile:true,hasTouch:true,reducedMotion:'reduce',acceptDownloads:true})).newPage();await p.goto(BASE);await settle(p);
+    await p.evaluate(()=>__scenarioExplorer.setEmbedMode());await settle(p);
+    // Each line of text and each dot becomes a polygon on screen; two polygons are apart if one of their edges separates them.
+    const measure=()=>p.evaluate(()=>{
+      const svg=document.getElementById('radial-network'),pane=document.querySelector('.network-pane').getBoundingClientRect(),items=[];
+      const texts=[...svg.querySelectorAll('.node-click text')];
+      texts.forEach(e=>{const style=getComputedStyle(e),size=parseFloat(style.fontSize),middle=style.dominantBaseline==='central'?0:-.33*size,m=e.getScreenCTM();
+        e.querySelectorAll('tspan').forEach(t=>{const a=t.getStartPositionOfChar(0),z=t.getEndPositionOfChar(t.getNumberOfChars()-1),y=a.y+middle,k=.34*size;
+          items.push({id:e.parentNode.dataset.nodeId+' name',name:t.textContent,points:[[a.x,y-k],[z.x,y-k],[z.x,y+k],[a.x,y+k]].map(([x,v])=>{const q=new DOMPoint(x,v).matrixTransform(m);return [q.x,q.y];})});});});
+      svg.querySelectorAll('.node-circle').forEach(c=>{const r=c.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+        items.push({id:c.parentNode.dataset.nodeId+' dot',name:'dot',points:Array.from({length:12},(_,i)=>[x+r.width/2*Math.cos(i*Math.PI/6),y+r.width/2*Math.sin(i*Math.PI/6)])});});
+      const range=(points,nx,ny)=>{const v=points.map(([x,y])=>x*nx+y*ny);return [Math.min(...v),Math.max(...v)];};
+      const apart=(A,B)=>[A,B].some(P=>P.some(([x1,y1],i)=>{const [x2,y2]=P[(i+1)%P.length],a=range(A,y2-y1,x1-x2),b=range(B,y2-y1,x1-x2);return a[1]<=b[0]||b[1]<=a[0];}));
+      const overlaps=[];items.forEach((a,i)=>items.slice(i+1).forEach(b=>{if(a.id!==b.id&&!apart(a.points,b.points))overlaps.push(a.name+' / '+b.name);}));
+      const all=items.flatMap(i=>i.points),scale=svg.getScreenCTM().a;
+      return {overlaps,smallest:Math.min(...texts.map(e=>parseFloat(getComputedStyle(e).fontSize)*scale)),
+        inside:all.every(([x,y])=>x>=pane.left&&x<=pane.right&&y>=pane.top&&y<=pane.bottom)};});
+    const open=await measure();
+    check(`v77: names are at least ${min}px, opening view, ${w}px phone`,open.smallest>=min,open.smallest.toFixed(1));
+    check(`v77: no name overlaps or is cut off, opening view, ${w}px phone`,!open.overlaps.length&&open.inside,open.overlaps.join('; '));
+    const bad=[];
+    for(const id of await p.evaluate(()=>__scenarioExplorer.getState().signalIds)){
+      await p.evaluate(id=>__scenarioExplorer.selectSignal(id),id);await p.waitForTimeout(80);
+      const r=await measure();if(r.overlaps.length||!r.inside||r.smallest<min)bad.push(id+' '+(r.overlaps.join('; ')||'cut off or small'));
+    }
+    check(`v77: no name overlaps or is cut off in any signal's network, ${w}px phone`,!bad.length,bad.join(' | '));
+    if(w===390){
+      const box=()=>p.evaluate(()=>[document.getElementById('radial-network').getAttribute('viewBox'),document.getElementById('radial-network').classList.contains('is-compact')].join(' '));
+      const before=await box();await p.click('#refine-toggle');
+      const [dl]=await Promise.all([p.waitForEvent('download',{timeout:15000}),p.click('#export-png')]);await dl.saveAs(OUT+'v77-phone-export.png');
+      check('v77: saving an image on a phone leaves the phone view in place',await box()===before,before);
+      await p.setViewportSize({width:844,height:390});await settle(p);
+      check('v77: turning the phone sideways restores the full-size layout',(await box()).endsWith('750 750 false'));
+      await p.setViewportSize({width:390,height:844});await settle(p);
+      check('v77: turning it back restores the larger names',await box()===before);
+    }
+    await p.context().close();
+  }
+}
+
 async function parity(browser){
   for(const [label,opts] of [['desktop 1440x900',{viewport:{width:1440,height:900}}],['laptop 1024x768',{viewport:{width:1024,height:768}}],
     ['phone 390x844',{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]]){
     const ctx=await browser.newContext({...opts,deviceScaleFactor:1});
     const ref=await ctx.newPage(),cur=await ctx.newPage();
+    // V77 draws larger names on phones on purpose (see phoneNames). Parity turns that off, so the rest of the drawing must still match.
+    await cur.addInitScript(()=>{const match=window.matchMedia.bind(window);window.matchMedia=q=>match(q==='(max-width:600px)'?'not all':q);});
     // V76 crops the drawing and resizes its pane on purpose. The reference is served with the same framing, so the network itself must still match.
     await cur.goto(BASE);
     const framed=await cur.evaluate(()=>({css:document.querySelector('style').textContent.split('/* V76:')[1],box:document.getElementById('radial-network').getAttribute('viewBox')}));
@@ -429,7 +474,7 @@ async function resetAndRecovery(browser){
 (async()=>{
   const browser=await chromium.launch();
   const only=process.env.ONLY;
-  for(const section of [framing,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
+  for(const section of [framing,phoneNames,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
     try{await section(browser);}catch(e){check(section.name+' crashed',false,e.message.split('\n')[0]);}
   }
   await browser.close();
