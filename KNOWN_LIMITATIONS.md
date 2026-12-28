@@ -1,6 +1,6 @@
 # Known limitations (Milestone 2, December 2026)
 
-These were found or confirmed while stabilizing the Excel import on top of the original radial explorer. None of them changes the default portfolio view, which stays pixel-identical to reference commit `f1b3a99` apart from link colours (since the V73 quick wins, links in scenario views are all grey, and in domain views blue marks a signal's main domain) (checked at 1440x900, 1024x768 and 390x844 by `tests/browser/stability.cjs`).
+These were found or confirmed while stabilizing the Excel import on top of the original radial explorer. None of them changes the default portfolio view, which stays pixel-identical to reference commit `f1b3a99` apart from its framing (since V76 the drawing is cropped to the network and fills its pane) and link colours (since the V73 quick wins, links in scenario views are all grey, and in domain views blue marks a signal's main domain) (checked at 1440x900, 1024x768 and 390x844 by `tests/browser/stability.cjs`).
 
 ## Readability with large datasets
 

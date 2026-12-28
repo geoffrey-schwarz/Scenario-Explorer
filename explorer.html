@@ -255,6 +255,15 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .signal-direction-list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}
 .signal-direction-list .dir{display:inline-block;width:18px;font-weight:700;text-align:center}
 #radial-network.is-very-dense-domains .is-theme:hover .theme-label,#radial-network.is-very-dense-domains .is-theme:focus-visible .theme-label,#radial-network.is-very-dense-domains .is-theme.is-selected .theme-label,#radial-network.is-very-dense-domains .is-theme.is-strong .theme-label{display:inline}
+
+/* V76: the network fills its pane, with the details beside it on laptops and a square pane on phones. */
+@media(min-width:761px) and (max-width:960px) and (min-height:500px){
+.workspace,.is-embedded .workspace{display:grid;height:calc(100svh - 49px);overflow:hidden;padding:0 5px 8px}
+.network-pane{height:auto;min-height:0}.detail-panel{height:auto;min-height:0;margin:6px 0 0}
+}
+@media(max-width:760px){.workspace{min-height:0}.network-pane{height:min(calc(100vw + 20px),640px)}.svg-stage{top:24px}}
+@media(min-width:761px){.workspace:not(.is-panel-hidden) .network-actions{top:10px;transform:none}.workspace:not(.is-panel-hidden) .network-actions .text-button{top:8px}}
+@media(max-width:450px){.filter-caret{display:none}}
 </style>
 </head>
 <body>
@@ -263,13 +272,13 @@ button:disabled{opacity:.35;cursor:not-allowed}
 <div class="topbar-controls"><div id="scenario-options" class="scenario-tabs" role="group" aria-label="Compare future scenarios"></div></div>
 <div class="inline-filters" id="filters-popover" aria-label="Refine the network">
   <div class="filter-menu">
-    <button id="steep-toggle" class="compact-filter" type="button" aria-expanded="false" aria-controls="steep-dropdown">STEEP <span aria-hidden="true">⌄</span></button>
+    <button id="steep-toggle" class="compact-filter" type="button" aria-expanded="false" aria-controls="steep-dropdown">STEEP <span class="filter-caret" aria-hidden="true">⌄</span></button>
     <div id="steep-dropdown" class="compact-popover" hidden>
       <fieldset><legend>STEEP dimensions</legend><div class="filter-checks" id="steep-filters"></div></fieldset>
     </div>
   </div>
   <div class="filter-menu">
-    <button id="refine-toggle" class="compact-filter" type="button" aria-expanded="false" aria-controls="refine-dropdown">Refine <span aria-hidden="true">⌄</span></button>
+    <button id="refine-toggle" class="compact-filter" type="button" aria-expanded="false" aria-controls="refine-dropdown">Refine <span class="filter-caret" aria-hidden="true">⌄</span></button>
     <div id="refine-dropdown" class="compact-popover" hidden>
       <label for="horizon-select">Horizon</label>
       <select id="horizon-select"><option value="all">All horizons</option><option value="2026–2030">2026–2030</option><option value="2031–2036">2031–2036</option></select>
@@ -474,6 +483,8 @@ window.SCENARIO_EXPLORER_DATA = {
   const rad = a => Math.PI*a/180;
   const polar = (a,r) => ({x:cx+Math.cos(rad(a))*r,y:cy+Math.sin(rad(a))*r});
   const posSignal = s => polar(-113 + s.index*360/signals.length,radius);
+  // Crop to the portfolio network and its labels. Imported data can have longer labels, so it keeps the full canvas.
+  if(!window.ScenarioWorkbookModel?.active)$('radial-network').setAttribute('viewBox','125 23 750 750');
   const posTheme = t => polar(t.angle,innerRadius);
   const point = (a,b) => `${a.toFixed(2)},${b.toFixed(2)}`;
   const create = (name,attrs={},value) => {
@@ -1186,9 +1197,9 @@ window.SCENARIO_EXPLORER_DATA = {
     return css+'.node-click .focus-outline{display:none}';
   }
   async function exportPng(){
-    const vb=el.svg.viewBox.baseVal,W=vb.width||1000,H=vb.height||800,scale=2,top=64,bottom=40;
+    const W=1000,H=800,scale=2,top=64,bottom=40;
     const clone=el.svg.cloneNode(true);
-    clone.removeAttribute('style');clone.setAttribute('xmlns',NS);clone.setAttribute('width',W);clone.setAttribute('height',H);
+    clone.removeAttribute('style');clone.setAttribute('xmlns',NS);clone.setAttribute('width',W);clone.setAttribute('height',H);clone.setAttribute('viewBox',`0 0 ${W} ${H}`);
     clone.querySelectorAll('[style]').forEach(n=>n.style.removeProperty('opacity'));
     const style=document.createElementNS(NS,'style');style.textContent=exportStyles();clone.insertBefore(style,clone.firstChild);
     const blob=new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml'});
