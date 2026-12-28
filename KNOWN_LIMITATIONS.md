@@ -43,7 +43,7 @@ These were found or confirmed while stabilizing the Excel import on top of the o
 
 ## Test stability
 
-- The pixel-parity checks occasionally see a few pixels of the centre photo rasterize differently between page loads, also on unchanged `main`. The test re-shoots a failing pair after a reload, up to 3 times, before it reports a difference.
+- The pixel-parity checks occasionally see a few pixels of the centre photo rasterize differently between page loads, also on unchanged `main`. The test re-shoots a failing pair after a reload, up to 3 times, before it reports a difference. This happens much more often when other work runs on the same machine, so run the `parity` section on its own (`ONLY=parity`).
 
 ## Links and zoom (V74)
 
