@@ -1,6 +1,6 @@
 # Known limitations (Milestone 2, December 2026)
 
-These were found or confirmed while stabilizing the Excel import on top of the original radial explorer. None of them changes the default portfolio view, which stays pixel-identical to reference commit `f1b3a99` apart from its framing (since V76 the drawing is cropped to the network and fills its pane) and link colours (since the V73 quick wins, links in scenario views are all grey, and in domain views blue marks a signal's main domain) (checked at 1440x900, 1024x768 and 390x844 by `tests/browser/stability.cjs`).
+These were found or confirmed while stabilizing the Excel import on top of the original radial explorer. None of them changes the default portfolio view, which stays pixel-identical to reference commit `f1b3a99` apart from its framing (since V76 the drawing is cropped to the network and fills its pane), its larger names on phones up to 600px wide (since V77) and link colours (since the V73 quick wins, links in scenario views are all grey, and in domain views blue marks a signal's main domain) (checked at 1440x900, 1024x768 and 390x844 by `tests/browser/stability.cjs`).
 
 ## Readability with large datasets
 
@@ -29,6 +29,11 @@ These were found or confirmed while stabilizing the Excel import on top of the o
 - The scenario photos are the four portfolio photos, reused in turn for imported futures. They are illustrations, not evidence, and say so in their alt text.
 
 - Text containing `javascript:`, `<script` or `<iframe` is rejected even in plain descriptions. All imported text is escaped before display, so this is a conservative policy that can refuse harmless wording.
+
+## Names on phones (V77)
+
+- The larger phone names belong to the portfolio data. An imported workbook keeps the smaller names, because its names can be longer and would overlap.
+- On phones, domain names sit above or below their dots instead of beside them. Saved images always use the full-size layout.
 
 ## Not covered by these tests
 
