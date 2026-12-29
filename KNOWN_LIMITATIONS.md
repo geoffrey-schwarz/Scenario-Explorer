@@ -61,9 +61,14 @@ These were found or confirmed while stabilizing the Excel import on top of the o
 ## Written futures (V78)
 
 - The four portfolio futures have written stories about one invented purchase in 2034. They are illustrations, not findings. An imported workbook has no story field yet, so its futures keep the earlier panel with a lead, risk, response and milestones.
-- When the explorer is embedded, the details panel now starts open. On phones the panel is as tall as its text.
+- When the explorer is embedded, the details panel now starts open. Since V80 it scrolls inside the screen on phones.
 
 ## Full screen on phones (V79)
 
 - iPhone browsers have no full screen for page content. When the explorer sits in a page of the same site, its frame covers that page instead, and the browser's address bar stays visible. The portfolio repository tests this in `scripts/scenario-fullscreen-qa.cjs`.
 - Opened on its own in such a browser, the explorer already fills the page, so the full screen button is hidden. A page from another site that embeds the explorer without allowing full screen still shows the button on computers, where it reports that full screen is unavailable.
+
+## Details on phones (V80)
+
+- On phones the explorer is as tall as the screen. The network stays in view and the details scroll below it, or beside it when the phone is sideways. The arrow points down or up when the details open below.
+- The network gets a little smaller while the details are open, because both share the screen. Sideways, its names are small unless the details are closed or the network is pinched larger.
