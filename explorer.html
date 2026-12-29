@@ -295,6 +295,26 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .is-embedded .panel-bottom{padding:8px 14px 8px 20px}
 @media(min-width:761px){.is-embedded .workspace:not(.is-panel-hidden){grid-template-columns:minmax(0,1fr) minmax(290px,34%)}}
 @media(max-width:760px){.is-embedded .detail-panel{height:auto}.is-embedded .panel-body{overflow:visible}}
+
+/* V80: on phones the network stays in view and the details scroll beside or below it. Script sets the classes and --view, the height to fit. */
+.is-phone .workspace,.is-phone.is-embedded .workspace{height:calc(var(--view,100svh) - 46px);overflow:hidden;padding:0 5px 6px}
+.is-phone .network-pane{flex:none;height:min(calc(100vw + 20px),60%,640px)}
+.is-phone .workspace.is-panel-hidden .network-pane{height:100%}
+.is-phone.is-in-page:not(.is-side) .workspace.is-panel-hidden{height:auto}
+.is-phone.is-in-page:not(.is-side) .workspace.is-panel-hidden .network-pane{height:min(calc(100vw + 20px),640px)}
+.is-phone .detail-panel,.is-phone.is-embedded .detail-panel{display:block;flex:1 1 0;height:auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.is-phone .workspace.is-panel-hidden .detail-panel{display:none}
+.is-phone .panel-body{overflow:visible}
+.is-phone .detail-hero{height:auto;min-height:0;max-height:none}
+.is-phone .detail-hero img,.is-phone .detail-hero-shade{display:none}
+.is-phone .hero-copy{position:static;padding:14px 20px 0}
+.is-phone .detail-panel::after{content:'';position:sticky;bottom:0;display:block;height:36px;margin-top:-36px;background:linear-gradient(#1b1f2400,#1b1f24);pointer-events:none}
+.is-phone .detail-panel.is-at-end::after{visibility:hidden}
+.is-phone.is-side .workspace{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:4px}
+.is-phone.is-side .workspace.is-panel-hidden{grid-template-columns:minmax(0,1fr)}
+.is-phone.is-side .network-pane{height:100%}
+/* The arrow points the way the details open: down on an upright phone, sideways where they sit beside the network. */
+.is-phone:not(.is-side) .panel-handle{transform:rotate(-90deg)}
 @media(prefers-reduced-motion:no-preference){.future-story>*{animation:story-in .5s cubic-bezier(.2,.7,.2,1) both}.future-story>:nth-child(2){animation-delay:.05s}.future-story>:nth-child(3){animation-delay:.1s}.future-story>:nth-child(n+4){animation-delay:.15s}@keyframes story-in{from{opacity:0;transform:translateY(8px)}}}
 </style>
 </head>
@@ -1145,7 +1165,7 @@ window.SCENARIO_EXPLORER_DATA = {
       disclosure.textContent='SYNTHETIC EXAMPLE · Epistemic status: hypothetical/conditional · Rights: fictional demonstration only; not research-cleared.';
       el.content.appendChild(disclosure);
     }
-    if(resetScroll)el.panelBody.scrollTop=0;
+    if(resetScroll){el.panelBody.scrollTop=0;document.getElementById('detail-panel').scrollTop=0;}
     el.content.querySelectorAll('[data-signal]').forEach(button=>button.addEventListener('click',()=>openTopic(button.dataset.signal)));
     el.content.querySelectorAll('[data-domain]').forEach(button=>button.addEventListener('click',()=>select('theme',button.dataset.domain)));
     el.content.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{
@@ -1411,7 +1431,7 @@ window.SCENARIO_EXPLORER_DATA = {
       button.title=active?'Exit full screen':'Full screen';
     };
     // An explorer that already covers its page has nothing to offer here.
-    const covers=()=>{const box=frame.getBoundingClientRect(),view=window.parent;return box.top<=0&&box.width>=view.innerWidth&&box.height>=view.innerHeight;};
+    const covers=()=>{const box=frame.getBoundingClientRect(),view=window.parent;return box.top<=0&&box.left<=0&&box.right>=view.innerWidth&&box.bottom>=view.innerHeight;};
     if(!canRequest&&(!frame||covers()&&!filled())){button.hidden=true;return;}
     const unavailable=()=>{if(frame)fill(true);else{sync();button.title='Full screen unavailable';}};
     button.addEventListener('click',()=>{
@@ -1433,6 +1453,33 @@ window.SCENARIO_EXPLORER_DATA = {
     if(frame)window.parent.addEventListener('popstate',()=>{if(filled())fill(false);});
     owner.addEventListener('fullscreenchange',sync);
     sync();
+  })();
+  // V80: on phones the explorer is as tall as the screen, so the network stays in view while the details scroll.
+  (() => {
+    const root=document.documentElement,panel=document.getElementById('detail-panel');
+    let page=null;
+    try{if(window.frameElement)page=window.parent;}catch(_){ /* Another site's page: fit the frame itself. */ }
+    let width=-1,full=null;
+    const fit=()=>{
+      const nowFull=root.classList.contains('is-full-screen');
+      const box=page&&!nowFull?window.frameElement.getBoundingClientRect():null;
+      const inPage=!!box&&!(box.top<=0&&box.left<=0&&box.right>=page.innerWidth&&box.bottom>=page.innerHeight);
+      // In a page, the frame follows this height, and phone browsers change theirs while scrolling. Only a new width counts.
+      if(inPage&&innerWidth===width&&nowFull===full)return;
+      width=innerWidth;full=nowFull;
+      // Leaves room for the page's own Back bar and a little margin.
+      const view=inPage?page.innerHeight-56:innerHeight;
+      root.classList.toggle('is-phone',width<=760);
+      root.classList.toggle('is-in-page',inPage);
+      root.classList.toggle('is-side',view<width);
+      root.style.setProperty('--view',inPage?view+'px':'100svh');
+    };
+    const atEnd=()=>panel.classList.toggle('is-at-end',panel.scrollTop+panel.clientHeight>=panel.scrollHeight-6);
+    window.addEventListener('resize',fit);
+    new MutationObserver(fit).observe(root,{attributes:true,attributeFilter:['class']});
+    panel.addEventListener('scroll',atEnd,{passive:true});
+    const sizes=new ResizeObserver(atEnd);sizes.observe(panel);sizes.observe(document.getElementById('panel-content'));
+    fit();
   })();
   </script>
 </body>

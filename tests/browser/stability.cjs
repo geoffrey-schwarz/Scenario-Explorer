@@ -134,11 +134,13 @@ async function parity(browser){
     if(!framed.css)throw Error('Missing V76 framing styles');
     await ref.route(REF,async route=>{const res=await route.fetch(),html=await res.text();
       const css='/* V76:'+framed.css+'@media(max-width:450px){.compact-filter span[aria-hidden]{display:none}}';
-      await route.fulfill({response:res,body:html.replace('id="radial-network" viewBox="0 0 1000 800"',`id="radial-network" viewBox="${framed.box}"`).replace('</style>',()=>css+'</style>')});});
+      await route.fulfill({response:res,body:html.replace('id="radial-network" viewBox="0 0 1000 800"',`id="radial-network" viewBox="${framed.box}"`).replace('</style>',()=>css+'</style>')
+        // V80 changes the phone layout on purpose too, so the reference gets the same classes.
+        .replace('<html',opts.viewport.width<=760?'<html class="is-phone"':'<html')});});
     await ref.goto(REF);await settle(ref);await settle(cur);
     // V73 changes link colours (primary-domain rule) and adds a linked-signal list to the domain panel on purpose.
     // Parity therefore paints every link in the same neutral style and hides that list in both pages: everything else must still match pixel for pixel.
-    const mask='.network-edge{stroke:#a9b2ba!important;stroke-width:.9px!important;stroke-opacity:.4!important;transition:none!important}.linked-signals,.backcast,#panel-content{display:none!important}';
+    const mask='.network-edge{stroke:#a9b2ba!important;stroke-width:.9px!important;stroke-opacity:.4!important;transition:none!important}.linked-signals,.backcast,#panel-content{display:none!important}.is-phone .detail-panel::after{display:none!important}';
     // V78 replaces the text of the four futures on purpose (see stories), so the panel's text is hidden in both pages too.
     // The centre photo occasionally rasterizes a few pixels differently between page loads (seen on unchanged main too),
     // so a failing pair is re-shot after a reload, up to 3 times, before the difference counts.
@@ -285,9 +287,11 @@ async function v74(browser){
   check('v74: two-finger pinch zooms the network on a phone',mk>1.5,`k=${mk.toFixed(2)}`);
   fs.writeFileSync(OUT+'v74-phone-pinched.png',await mp.screenshot());
   await mp.tap('#zoom-reset');await mp.waitForTimeout(800);
-  const before=await mp.evaluate(()=>scrollY);
+  // Since V80 the explorer fits the screen on phones, so the page that holds it is what scrolls.
+  await mp.route('**/v80-host.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><body style="height:3000px"><iframe id="f" src="explorer.html" style="width:360px;height:788px"></iframe>'}));
+  await mp.goto(BASE.replace('explorer.html','v80-host.html'));await settle(mp);
   await touch('touchStart',[[r.x,r.y+100]]);for(let d=10;d<=200;d+=20)await touch('touchMove',[[r.x,r.y+100-d]]);await touch('touchEnd',[]);await mp.waitForTimeout(500);
-  check('v74: one finger on the network still scrolls the page when not zoomed',(await mp.evaluate(()=>scrollY))>before&&(await mp.evaluate(()=>__scenarioExplorer.getZoom()))===1);
+  check('v74: one finger on the network still scrolls the page around it when not zoomed',(await mp.evaluate(()=>scrollY))>50&&(await mp.evaluate(()=>document.getElementById('f').contentWindow.__scenarioExplorer.getZoom()))===1);
   await m.close();
   // Dense labels on the 80-domain / 800-signal fixture
   const d=await browser.newContext({viewport:{width:1440,height:900}});const dp=await d.newPage();
@@ -503,10 +507,28 @@ async function phoneFullscreen(browser){
   const off=await box();check('v79: the same button returns to the page',off.width<390&&off.y>0,JSON.stringify(off));
 }
 
+// V80: on phones the network stays in view while the details scroll, and the arrow points the way the details open.
+async function phoneDetails(browser){
+  for(const [w,h,side] of [[390,664,false],[320,568,false],[740,340,true]]){
+    const p=await (await browser.newContext({viewport:{width:w,height:h},isMobile:true,hasTouch:true})).newPage();await p.goto(BASE);await settle(p);
+    const look=()=>p.evaluate(()=>{const box=s=>document.querySelector(s).getBoundingClientRect(),n=box('.network-pane'),d=box('.detail-panel'),panel=document.querySelector('.detail-panel');
+      return {top:n.top,net:n.height,below:d.top>=n.bottom-1,beside:d.left>=n.right-1,inside:d.bottom<=innerHeight+1,page:document.documentElement.scrollHeight<=innerHeight+1,room:panel.scrollHeight-panel.clientHeight,fade:getComputedStyle(panel,'::after').visibility,arrow:getComputedStyle(document.getElementById('panel-toggle')).transform};});
+    const a=await look();
+    check(`v80: network and details fit the screen, ${w}x${h}`,a.inside&&a.page&&(side?a.beside:a.below)&&a.net>200,JSON.stringify(a));
+    check(`v80: the arrow points ${side?'sideways':'up or down'}, ${w}x${h}`,(a.arrow==='none')===side,a.arrow);
+    await p.evaluate(()=>{document.querySelector('.detail-panel').scrollTop=99999;});await settle(p);
+    const b=await look();check(`v80: details scroll to their end while the network stays, ${w}x${h}`,a.room>200&&a.top===b.top&&a.fade==='visible'&&b.fade==='hidden',JSON.stringify(b));
+    await p.evaluate(()=>__scenarioExplorer.selectSignal('s01'));await settle(p);
+    check(`v80: a new selection starts at the top, ${w}x${h}`,await p.evaluate(()=>document.querySelector('.detail-panel').scrollTop===0));
+    await p.click('#panel-toggle');await settle(p);
+    check(`v80: closing the details gives the network the room, ${w}x${h}`,await p.evaluate(()=>document.querySelector('.network-pane').getBoundingClientRect().bottom>=innerHeight-10));
+  }
+}
+
 (async()=>{
   const browser=await chromium.launch();
   const only=process.env.ONLY;
-  for(const section of [framing,phoneNames,stories,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery,phoneFullscreen].filter(f=>!only||f.name===only)){
+  for(const section of [framing,phoneNames,stories,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery,phoneFullscreen,phoneDetails].filter(f=>!only||f.name===only)){
     try{await section(browser);}catch(e){check(section.name+' crashed',false,e.message.split('\n')[0]);}
   }
   await browser.close();
