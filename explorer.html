@@ -193,6 +193,9 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .inline-filters .explorer-fullscreen-button{display:inline-flex;flex:0 0 31px;align-items:center;justify-content:center;width:31px;height:31px;min-width:31px;padding:0;border:1px solid #343c46;border-radius:5px;background:#0f151d;color:#c6d1df;cursor:pointer}
 .inline-filters .explorer-fullscreen-button:hover,.inline-filters .explorer-fullscreen-button[aria-pressed="true"]{background:#1c2733;border-color:#708496;color:#f6f9fe}
 .inline-filters .explorer-fullscreen-button:focus-visible{outline:2px solid #69adff;outline-offset:2px}
+/* The toolbar holds the exit button, so it stays in reach while the story scrolls. */
+.is-full-screen .topbar{position:sticky;top:0}
+.inline-filters .explorer-fullscreen-button[hidden]{display:none}
 .explorer-fullscreen-button svg{width:17px;height:17px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .explorer-fullscreen-button .shrink-arrows{display:none}
 .explorer-fullscreen-button[aria-pressed="true"] .expand-arrows{display:none}
@@ -1372,9 +1375,9 @@ window.SCENARIO_EXPLORER_DATA = {
   (() => {
     const button=document.getElementById('explorer-fullscreen');
     if(!button)return;
-    let host=null,owner=document;
+    let host=null,owner=document,frame=null;
     try{
-      const frame=window.frameElement;
+      frame=window.frameElement;
       const parentDocument=window.parent.document;
       const portfolioHost=parentDocument.getElementById('se65-explorer');
       if(frame?.id==='se48-live'&&portfolioHost?.contains(frame)){
@@ -1383,19 +1386,51 @@ window.SCENARIO_EXPLORER_DATA = {
       }
     }catch(_){ /* Cross-origin hosting uses document fullscreen instead. */ }
     const target=host||document.documentElement;
+    // iPhone browsers offer no element fullscreen, and some hosts block it.
+    // There the explorer's own frame covers the whole page instead.
+    const FILL='explorer-fills-page';
+    const canRequest=typeof target.requestFullscreen==='function'&&owner.fullscreenEnabled!==false;
+    const filled=()=>!!frame?.classList.contains(FILL);
+    const fill=on=>{
+      const page=frame.ownerDocument;
+      if(on&&!page.getElementById(FILL+'-style')){
+        const style=page.createElement('style');
+        style.id=FILL+'-style';
+        style.textContent=`html:has(.${FILL}){overflow:hidden!important}
+.${FILL}{position:fixed!important;inset:0!important;z-index:2147483647!important;box-sizing:border-box!important;width:100%!important;height:100vh!important;height:100dvh!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}`;
+        page.head.appendChild(style);
+      }
+      frame.classList.toggle(FILL,on);
+      sync();
+    };
     const sync=()=>{
-      const active=owner.fullscreenElement===target;
+      const active=owner.fullscreenElement===target||filled();
+      document.documentElement.classList.toggle('is-full-screen',active);
       button.setAttribute('aria-pressed',String(active));
       button.setAttribute('aria-label',active?'Exit full screen':'Enter full screen');
       button.title=active?'Exit full screen':'Full screen';
     };
+    // An explorer that already covers its page has nothing to offer here.
+    const covers=()=>{const box=frame.getBoundingClientRect(),view=window.parent;return box.top<=0&&box.width>=view.innerWidth&&box.height>=view.innerHeight;};
+    if(!canRequest&&(!frame||covers()&&!filled())){button.hidden=true;return;}
+    const unavailable=()=>{if(frame)fill(true);else{sync();button.title='Full screen unavailable';}};
     button.addEventListener('click',()=>{
+      if(filled()){fill(false);return;}
+      if(!canRequest){fill(true);return;}
       try{
         // Request directly from the user gesture, without a message/event delay.
-        const result=owner.fullscreenElement===target?owner.exitFullscreen():target.requestFullscreen();
-        Promise.resolve(result).then(sync,()=>{sync();button.title='Full screen unavailable';});
-      }catch(_){sync();button.title='Full screen unavailable';}
+        if(owner.fullscreenElement===target)Promise.resolve(owner.exitFullscreen()).then(sync,sync);
+        else Promise.resolve(target.requestFullscreen()).then(sync,unavailable);
+      }catch(_){unavailable();}
     });
+    // Escape leaves full screen first, as it does in the browser's own version.
+    document.addEventListener('keydown',event=>{
+      if(event.key!=='Escape'||!filled())return;
+      event.preventDefault();event.stopPropagation();fill(false);
+    },true);
+    // Leaving the page with the browser's back button also leaves full screen. Popstate comes
+    // before hashchange, where the portfolio can move the frame and so reload it.
+    if(frame)window.parent.addEventListener('popstate',()=>{if(filled())fill(false);});
     owner.addEventListener('fullscreenchange',sync);
     sync();
   })();

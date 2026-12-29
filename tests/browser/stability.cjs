@@ -488,10 +488,25 @@ async function resetAndRecovery(browser){
   await ctx.close();
 }
 
+// V79: without the browser's fullscreen function, the explorer's frame covers its page. An explorer that already covers it hides the button.
+async function phoneFullscreen(browser){
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  await context.addInitScript(()=>{delete Element.prototype.requestFullscreen;});
+  const p=await context.newPage();await p.goto(BASE);await settle(p);
+  check('v79: full screen button is hidden when the explorer already fills the page',!await p.isVisible('#explorer-fullscreen'));
+  await p.route('**/v79-host.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><body style="height:3000px"><p>Page</p><iframe id="f" src="explorer.html" style="width:340px;height:700px"></iframe>'}));
+  await p.goto(BASE.replace('explorer.html','v79-host.html'));await settle(p);
+  const inner=p.frameLocator('#f'),box=()=>p.locator('#f').boundingBox();
+  await inner.locator('#explorer-fullscreen').click();
+  const on=await box();check('v79: full screen covers the page',on.x===0&&on.y===0&&on.width===390&&on.height===844,JSON.stringify(on));
+  await inner.locator('#explorer-fullscreen').click();
+  const off=await box();check('v79: the same button returns to the page',off.width<390&&off.y>0,JSON.stringify(off));
+}
+
 (async()=>{
   const browser=await chromium.launch();
   const only=process.env.ONLY;
-  for(const section of [framing,phoneNames,stories,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
+  for(const section of [framing,phoneNames,stories,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery,phoneFullscreen].filter(f=>!only||f.name===only)){
     try{await section(browser);}catch(e){check(section.name+' crashed',false,e.message.split('\n')[0]);}
   }
   await browser.close();
