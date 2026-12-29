@@ -57,3 +57,8 @@ These were found or confirmed while stabilizing the Excel import on top of the o
 - `Source` shows `http(s)` links as links and everything else (for example `INT-07 (interview)`) as plain text. The tool does not check that a research ID exists. Keep participant names out of this column: imported text is shown to anyone who opens the view or a saved image.
 - Save view as image draws the network unzoomed, with its title and a caveat line. Fonts fall back to Arial in the image if the web fonts have not loaded. It was checked in Chromium only.
 - The guided tour (Refine, or `#tour` in the address) drives the real explorer and ends on the opening view. It uses the first domain, its first signal, the second future and the first preferred future of whatever dataset is loaded.
+
+## Written futures (V78)
+
+- The four portfolio futures have written stories about one invented purchase in 2034. They are illustrations, not findings. An imported workbook has no story field yet, so its futures keep the earlier panel with a lead, risk, response and milestones.
+- When the explorer is embedded, the details panel now starts open. On phones the panel is as tall as its text.
