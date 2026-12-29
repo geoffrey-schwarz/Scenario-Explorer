@@ -46,7 +46,7 @@ async function pixelDiff(page,a,b){
 async function framing(browser){
   for(const [w,h] of [[1440,900],[930,738],[820,700],[390,844],[360,640]]){
     const p=await (await browser.newContext({viewport:{width:w,height:h}})).newPage();await p.goto(BASE);await settle(p);
-    await p.evaluate(()=>__scenarioExplorer.setEmbedMode());await settle(p);
+    await p.evaluate(()=>{__scenarioExplorer.setEmbedMode();if(__scenarioExplorer.getState().panelOpen)document.getElementById('panel-toggle').click();});await settle(p);
     const r=await p.evaluate(()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),pane=q('.network-pane'),space=q('.workspace'),tabs=document.querySelector('.scenario-tabs');
       const parts=[...document.querySelectorAll('#radial-network .outer-label')].map(e=>e.getBoundingClientRect());
       const box={l:Math.min(...parts.map(b=>b.left)),r:Math.max(...parts.map(b=>b.right)),t:Math.min(...parts.map(b=>b.top)),b:Math.max(...parts.map(b=>b.bottom))};
@@ -66,7 +66,7 @@ async function framing(browser){
 async function phoneNames(browser){
   for(const [w,h,min] of [[430,932,9],[390,844,8.5],[358,844,7.9]]){
     const p=await (await browser.newContext({viewport:{width:w,height:h},isMobile:true,hasTouch:true,reducedMotion:'reduce',acceptDownloads:true})).newPage();await p.goto(BASE);await settle(p);
-    await p.evaluate(()=>__scenarioExplorer.setEmbedMode());await settle(p);
+    await p.evaluate(()=>{__scenarioExplorer.setEmbedMode();if(__scenarioExplorer.getState().panelOpen)document.getElementById('panel-toggle').click();});await settle(p);
     // Each line of text and each dot becomes a polygon on screen; two polygons are apart if one of their edges separates them.
     const measure=()=>p.evaluate(()=>{
       const svg=document.getElementById('radial-network'),pane=document.querySelector('.network-pane').getBoundingClientRect(),items=[];
@@ -105,6 +105,22 @@ async function phoneNames(browser){
   }
 }
 
+// V78: every future has a written story, open next to the network when embedded, and its parts lead back into the network.
+async function stories(browser){
+  for(const [w,h] of [[962,738],[358,844]]){
+    const p=await (await browser.newContext({viewport:{width:w,height:h}})).newPage();await p.goto(BASE);await settle(p);
+    await p.evaluate(()=>__scenarioExplorer.setEmbedMode());await settle(p);
+    const seen=[];
+    for(let i=0;i<4;i++){await p.click(`#scenario-options button >> nth=${i}`);
+      seen.push(await p.evaluate(()=>{const t=document.querySelector('.future-story'),b=document.getElementById('panel-body');
+        return {headline:t.querySelector('h3').textContent,words:t.textContent.split(/\s+/).length,steps:t.querySelectorAll('.backcast-path li').length,shown:b.getBoundingClientRect().width>250,wide:b.scrollWidth<=b.clientWidth+1};}));}
+    check(`v78: four different stories with a path, ${w}px`,new Set(seen.map(s=>s.headline)).size===4&&seen.every(s=>s.words>150&&s.steps===4&&s.shown&&s.wide),JSON.stringify(seen));
+    await p.click('.future-story [data-domain]');
+    check(`v78: a shaping domain opens in the network, ${w}px`,(await p.evaluate(()=>__scenarioExplorer.getState().mode))==='theme');
+    await p.context().close();
+  }
+}
+
 async function parity(browser){
   for(const [label,opts] of [['desktop 1440x900',{viewport:{width:1440,height:900}}],['laptop 1024x768',{viewport:{width:1024,height:768}}],
     ['phone 390x844',{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]]){
@@ -122,7 +138,8 @@ async function parity(browser){
     await ref.goto(REF);await settle(ref);await settle(cur);
     // V73 changes link colours (primary-domain rule) and adds a linked-signal list to the domain panel on purpose.
     // Parity therefore paints every link in the same neutral style and hides that list in both pages: everything else must still match pixel for pixel.
-    const mask='.network-edge{stroke:#a9b2ba!important;stroke-width:.9px!important;stroke-opacity:.4!important;transition:none!important}.linked-signals,.backcast{display:none!important}';
+    const mask='.network-edge{stroke:#a9b2ba!important;stroke-width:.9px!important;stroke-opacity:.4!important;transition:none!important}.linked-signals,.backcast,#panel-content{display:none!important}';
+    // V78 replaces the text of the four futures on purpose (see stories), so the panel's text is hidden in both pages too.
     // The centre photo occasionally rasterizes a few pixels differently between page loads (seen on unchanged main too),
     // so a failing pair is re-shot after a reload, up to 3 times, before the difference counts.
     const shot=async p=>{await p.addStyleTag({content:mask});return p.screenshot();};
@@ -474,7 +491,7 @@ async function resetAndRecovery(browser){
 (async()=>{
   const browser=await chromium.launch();
   const only=process.env.ONLY;
-  for(const section of [framing,phoneNames,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
+  for(const section of [framing,phoneNames,stories,parity,quickWins,v74,v75,keyboard,mobile,fixtures,resetAndRecovery].filter(f=>!only||f.name===only)){
     try{await section(browser);}catch(e){check(section.name+' crashed',false,e.message.split('\n')[0]);}
   }
   await browser.close();
