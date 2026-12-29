@@ -1411,7 +1411,7 @@ window.SCENARIO_EXPLORER_DATA = {
       button.title=active?'Exit full screen':'Full screen';
     };
     // An explorer that already covers its page has nothing to offer here.
-    const covers=()=>{const box=frame.getBoundingClientRect(),view=window.parent;return box.top<=0&&box.width>=view.innerWidth&&box.height>=view.innerHeight;};
+    const covers=()=>{const box=frame.getBoundingClientRect(),view=window.parent;return box.top<=0&&box.left<=0&&box.right>=view.innerWidth&&box.bottom>=view.innerHeight;};
     if(!canRequest&&(!frame||covers()&&!filled())){button.hidden=true;return;}
     const unavailable=()=>{if(frame)fill(true);else{sync();button.title='Full screen unavailable';}};
     button.addEventListener('click',()=>{
