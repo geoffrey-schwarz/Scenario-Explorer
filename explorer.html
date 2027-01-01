@@ -1154,7 +1154,7 @@ window.SCENARIO_EXPLORER_DATA = {
       el.panelContext.textContent='';
       el.viewLabel.textContent=scenarioNavText();
     } else {
-      el.title.textContent=window.ScenarioWorkbookModel?.active?source.project:'Manufacturing equipment futures';el.subtitle.textContent='Eight system domains and 40 signals';el.eyebrow.textContent='Research network';
+      el.title.textContent=window.ScenarioWorkbookModel?.active?source.project:'Manufacturing equipment futures';el.subtitle.textContent=`${themes.length} system domains and ${signals.length} signals`;el.eyebrow.textContent='Research network';
       el.content.innerHTML=`<h3>${window.ScenarioWorkbookModel?.active?'Explore changes in this fictional system.':'Explore how the buying system could change.'}</h3><p>Choose a scenario to examine its possible implications. Select a domain or signal to explore the network.</p>`
         +`<button class="back-link" data-action="scenario">Explore the structural scenarios →</button><p class="detail-disclaimer">Illustrative data only. No confidential records or verified source attributions are embedded.</p>`;
       el.panelContext.textContent='Choose a system domain, signal or future state.';
